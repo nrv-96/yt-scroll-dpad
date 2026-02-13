@@ -1,13 +1,14 @@
 package com.example.ytscrolldpad
 
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 
 class ScrollEngine(
     private val injector: () -> Boolean,
-    private val onSafetyStop: (String) -> Unit
+    private val onInjectionFailure: (Int) -> Unit
 ) {
-    private val handler = Handler(Looper.getMainLooper())
+    private val worker = HandlerThread("scroll-engine").apply { start() }
+    private val handler = Handler(worker.looper)
     private var running = false
     private var intervalMs = 7000L
     private var failCount = 0
@@ -18,11 +19,7 @@ class ScrollEngine(
             val ok = injector.invoke()
             if (!ok) {
                 failCount++
-                if (failCount >= 3) {
-                    stop()
-                    onSafetyStop("Key injection failed repeatedly")
-                    return
-                }
+                onInjectionFailure(failCount)
             } else {
                 failCount = 0
             }
@@ -41,8 +38,14 @@ class ScrollEngine(
 
     fun stop() {
         running = false
+        failCount = 0
         handler.removeCallbacksAndMessages(null)
     }
 
     fun isRunning(): Boolean = running
+
+    fun destroy() {
+        stop()
+        worker.quitSafely()
+    }
 }

@@ -4,12 +4,13 @@ Android TV helper app that provides a floating D-Pad controller to repeatedly se
 
 ## Features
 - Floating overlay with `DOWN`, `START`, `STOP`, and interval selector (5s–11s)
-- Accessibility-backed automation loop with single active timer
+- Accessibility-backed automation loop with single active timer (never stacks timers)
 - Escape safety controls:
   - Double BACK (within 2s)
   - BACK long-press (>1.5s)
   - VOL+ and VOL- pressed together
-- Automatic stop when YouTube loses foreground or repeated key injection fails
+- Focus-aware dispatch: only sends when YouTube is active, overlay focus is released, and includes retry with focus recovery
+- Automatic stop when YouTube loses foreground
 - Persisted interval and overlay position
 
 ## Build locally

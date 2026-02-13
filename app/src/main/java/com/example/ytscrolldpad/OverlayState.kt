@@ -25,4 +25,8 @@ object OverlayState {
         ScrollAccessibilityService.instance?.stopAutomation()
         listener?.invoke(false, reason)
     }
+
+    fun noteWarning(message: String) {
+        if (running) listener?.invoke(true, message)
+    }
 }

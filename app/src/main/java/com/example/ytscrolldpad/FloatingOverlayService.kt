@@ -20,6 +20,7 @@ class FloatingOverlayService : Service() {
     private lateinit var wm: WindowManager
     private var overlay: View? = null
     private lateinit var prefs: Prefs
+    private var params: WindowManager.LayoutParams? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -40,7 +41,7 @@ class FloatingOverlayService : Service() {
         if (overlay != null || !Settings.canDrawOverlays(this)) return
 
         val view = LayoutInflater.from(this).inflate(R.layout.overlay_controls, null)
-        val params = WindowManager.LayoutParams(
+        val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -54,6 +55,7 @@ class FloatingOverlayService : Service() {
             x = prefs.overlayX()
             y = prefs.overlayY()
         }
+        params = lp
 
         val spinner = view.findViewById<Spinner>(R.id.spinnerInterval)
         val intervals = (5..11).map { "$it s" }
@@ -78,7 +80,19 @@ class FloatingOverlayService : Service() {
 
         val status = view.findViewById<TextView>(R.id.tvStatus)
         OverlayState.bind { running, reason ->
-            status.text = if (running) "RUNNING" else "IDLE${reason?.let { " ($it)" } ?: ""}"
+            status.text = if (running) {
+                reason?.let { "RUNNING ($it)" } ?: "RUNNING"
+            } else {
+                "IDLE${reason?.let { " ($it)" } ?: ""}"
+            }
+        }
+
+        view.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
+            OverlayRuntime.overlayHasFocus = hasFocus
+        }
+
+        OverlayRuntime.onSetPassiveMode = { passive ->
+            setPassiveMode(passive)
         }
 
         view.setOnTouchListener(object : View.OnTouchListener {
@@ -89,28 +103,45 @@ class FloatingOverlayService : Service() {
             override fun onTouch(v: View?, event: MotionEvent): Boolean {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        startX = params.x
-                        startY = params.y
+                        startX = lp.x
+                        startY = lp.y
                         touchX = event.rawX
                         touchY = event.rawY
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.x = startX + (event.rawX - touchX).toInt()
-                        params.y = startY + (event.rawY - touchY).toInt()
-                        wm.updateViewLayout(view, params)
+                        lp.x = startX + (event.rawX - touchX).toInt()
+                        lp.y = startY + (event.rawY - touchY).toInt()
+                        wm.updateViewLayout(view, lp)
                     }
-                    MotionEvent.ACTION_UP -> prefs.setOverlayPosition(params.x, params.y)
+                    MotionEvent.ACTION_UP -> prefs.setOverlayPosition(lp.x, lp.y)
                 }
-                return false
+                false
             }
         })
 
-        wm.addView(view, params)
+        wm.addView(view, lp)
         overlay = view
+    }
+
+    private fun setPassiveMode(passive: Boolean) {
+        val view = overlay ?: return
+        val lp = params ?: return
+
+        val hasFlag = (lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0
+        if (passive && !hasFlag) {
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            view.clearFocus()
+            OverlayRuntime.overlayHasFocus = false
+            wm.updateViewLayout(view, lp)
+        } else if (!passive && hasFlag) {
+            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            wm.updateViewLayout(view, lp)
+        }
     }
 
     override fun onDestroy() {
         OverlayState.unbind()
+        OverlayRuntime.onSetPassiveMode = null
         overlay?.let { wm.removeView(it) }
         overlay = null
         super.onDestroy()
