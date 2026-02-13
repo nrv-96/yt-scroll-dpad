@@ -115,7 +115,7 @@ class FloatingOverlayService : Service() {
                     }
                     MotionEvent.ACTION_UP -> prefs.setOverlayPosition(lp.x, lp.y)
                 }
-                false
+                return false
             }
         })
 
